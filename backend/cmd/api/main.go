@@ -7,6 +7,7 @@ import (
 
 	"github.com/irtan-cell/gossip-with-go/backend/internal/api"
 	"github.com/irtan-cell/gossip-with-go/backend/internal/config"
+	"github.com/irtan-cell/gossip-with-go/backend/internal/database"
 )
 
 func main() {
@@ -14,9 +15,16 @@ func main() {
 		log.Printf("could not load .env file: %v", err)
 	}
 
-	if _, err := config.Load(); err != nil {
+	cfg, err := config.Load()
+	if err != nil {
 		log.Fatalf("failed to load configuration: %v", err)
 	}
+
+	db, err := database.Open(cfg.Database)
+	if err != nil {
+		log.Fatalf("failed to connect to database: %v", err)
+	}
+	defer db.Close()
 
 	router := api.NewRouter()
 
