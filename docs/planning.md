@@ -228,7 +228,24 @@ A one-level comment-reply feature may be implemented after flat comments work co
 
 Unexpected application or server failures should display a general error message without creating partial or invalid data.
 
-### 2.3 Ownership rules
+### 2.3 Registration rules
+
+#### Username
+
+- Surrounding whitespace will be removed.
+- Usernames must contain between 3 and 30 characters.
+- Usernames may contain only letters, numbers and underscores.
+- Usernames will be stored in lowercase so that uniqueness is case-insensitive.
+
+#### Password
+
+- Passwords must contain at least 8 characters.
+- Passwords will not be trimmed.
+- Only the password hash will be stored.
+
+The backend will enforce these rules.
+
+### 2.4 Ownership rules
 
 #### General rules
 
@@ -576,3 +593,5 @@ More specific tests will be recorded as each feature is implemented.
 
 | Date | Decision | Reason | Consequences |
 |---|---|---|---|
+| 18 Dec 2026 | Store usernames in lowercase. | This keeps usernames unique regardless of letter case. | Registration and login will normalise usernames before database access. |
+| 18 Dec 2026 | Do not automatically log users in after registration. | This keeps registration simpler for the initial version. | Successful registration will direct users to the login page. |
