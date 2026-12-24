@@ -6,11 +6,14 @@ import (
 )
 
 // NewRouter creates and configures the application's HTTP router.
-func NewRouter() *gin.Engine {
+func NewRouter(authHandler *handler.AuthHandler) *gin.Engine {
 	router := gin.Default()
 
 	v1 := router.Group("/api/v1")
 	v1.GET("/health", handler.Health)
+
+	authRoutes := v1.Group("/auth")
+	authRoutes.POST("/register", authHandler.Register)
 
 	return router
 }
