@@ -10,8 +10,13 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-// ErrUsernameTaken indicates that the username already exists.
-var ErrUsernameTaken = errors.New("username is already taken")
+var (
+	// ErrUsernameTaken indicates that the username already exists.
+	ErrUsernameTaken = errors.New("username is already taken")
+
+	// ErrUserNotFound indicates that no user matched the lookup.
+	ErrUserNotFound = errors.New("user not found")
+)
 
 // Repository provides access to user data in the database.
 type Repository struct {
@@ -52,4 +57,33 @@ func (r *Repository) Create(ctx context.Context, username, passwordHash string) 
 		CreatedAt: now,
 		UpdatedAt: now,
 	}, nil
+}
+
+// FindByUsername retrieves an account with the given username.
+func (r *Repository) FindByUsername(ctx context.Context, username string) (Account, error) {
+	var account Account
+
+	row := r.db.QueryRowContext(
+		ctx,
+		`SELECT id, username, password_hash, created_at, updated_at
+		FROM users
+		WHERE username = ?`,
+		username,
+	)
+
+	err := row.Scan(
+		&account.ID,
+		&account.Username,
+		&account.PasswordHash,
+		&account.CreatedAt,
+		&account.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Account{}, ErrUserNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("find user by username: %w", err)
+	}
+
+	return account, nil
 }
