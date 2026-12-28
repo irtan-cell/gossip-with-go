@@ -16,7 +16,7 @@ const bcryptMaxPasswordBytes = 72
 
 var validUsernamePattern = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-// Registration validation errors returned by Service.Register.
+// Authentication errors returned by Service.
 var (
 	ErrInvalidUsernameLength = errors.New("username must be between 3 and 30 characters")
 	ErrInvalidUsernameFormat = errors.New(
@@ -25,26 +25,33 @@ var (
 
 	ErrPasswordTooShort = errors.New("password must be at least 8 characters")
 	ErrPasswordTooLong  = errors.New("password is too long")
+
+	ErrInvalidCredentials = errors.New("invalid username or password")
 )
 
-// UserCreator creates users during registration.
-type UserCreator interface {
+// UserRepository provides the user operations required by authentication.
+type UserRepository interface {
 	Create(
 		ctx context.Context,
 		username string,
 		passwordHash string,
 	) (user.User, error)
+
+	FindByUsername(
+		ctx context.Context,
+		username string,
+	) (user.Account, error)
 }
 
 // Service provides authentication operations.
 type Service struct {
-	userCreator UserCreator
+	userRepository UserRepository
 }
 
 // NewService creates an authentication service.
-func NewService(userCreator UserCreator) *Service {
+func NewService(userRepository UserRepository) *Service {
 	return &Service{
-		userCreator: userCreator,
+		userRepository: userRepository,
 	}
 }
 
@@ -69,12 +76,46 @@ func (s *Service) Register(
 		return user.User{}, fmt.Errorf("hash password: %w", err)
 	}
 
-	createdUser, err := s.userCreator.Create(ctx, username, string(hashed))
+	createdUser, err := s.userRepository.Create(ctx, username, string(hashed))
 	if err != nil {
 		return user.User{}, err
 	}
 
 	return createdUser, nil
+}
+
+// Login verifies the given credentials and returns the authenticated user.
+func (s *Service) Login(
+	ctx context.Context,
+	username string,
+	password string,
+) (user.User, error) {
+	username = normaliseUsername(username)
+
+	if len(password) > bcryptMaxPasswordBytes {
+		return user.User{}, ErrInvalidCredentials
+	}
+
+	account, err := s.userRepository.FindByUsername(ctx, username)
+	if errors.Is(err, user.ErrUserNotFound) {
+		return user.User{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return user.User{}, fmt.Errorf("find user for login: %w", err)
+	}
+
+	err = bcrypt.CompareHashAndPassword(
+		[]byte(account.PasswordHash),
+		[]byte(password),
+	)
+	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		return user.User{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return user.User{}, fmt.Errorf("compare password: %w", err)
+	}
+
+	return account.User, nil
 }
 
 func normaliseUsername(username string) string {
