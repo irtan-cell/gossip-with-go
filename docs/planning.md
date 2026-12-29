@@ -595,3 +595,5 @@ More specific tests will be recorded as each feature is implemented.
 |---|---|---|---|
 | 18 Dec 2026 | Store usernames in lowercase. | This keeps usernames unique regardless of letter case. | Registration and login will normalise usernames before database access. |
 | 18 Dec 2026 | Do not automatically log users in after registration. | This keeps registration simpler for the initial version. | Successful registration will direct users to the login page. |
+| 24 Dec 2026 | Run CI on Ubuntu using GitHub Actions. | The app is a web application and will likely be hosted on Linux. | Pull requests will run the backend and frontend checks automatically. |
+| 24 Dec 2026 | Use JWTs in an HttpOnly cookie for login. | This lets the backend check a user’s login without keeping a separate session record in the database. The cookie also cannot be read by frontend code. | Login requests need to include cookies, and the backend needs to allow credentialed CORS requests. |
