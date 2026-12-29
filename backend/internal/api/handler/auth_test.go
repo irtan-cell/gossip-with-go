@@ -163,7 +163,7 @@ func TestRegisterRejectsInvalidRequest(t *testing.T) {
 			}
 
 			if fake.called {
-				t.Error("Register was called")
+				t.Error("Register was called for an invalid request")
 			}
 
 			var got errorResponse
