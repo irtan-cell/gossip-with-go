@@ -5,6 +5,7 @@
 .env
 .env.*
 !.env.example
+cookies.txt
 
 # Editor settings
 .vscode/

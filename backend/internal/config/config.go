@@ -6,7 +6,8 @@ import (
 )
 
 type Config struct {
-	Database DatabaseConfig
+	Database  DatabaseConfig
+	JWTSecret string
 }
 
 type DatabaseConfig struct {
@@ -26,11 +27,19 @@ func Load() (Config, error) {
 			Password: os.Getenv("DB_PASSWORD"),
 			Name:     os.Getenv("DB_NAME"),
 		},
+		JWTSecret: os.Getenv("JWT_SECRET"),
 	}
 
 	if err := cfg.Database.validate(); err != nil {
 		return Config{}, err
 	}
+
+	if cfg.JWTSecret == "" {
+		return Config{}, fmt.Errorf(
+			"environment variable JWT_SECRET is required",
+		)
+	}
+
 	return cfg, nil
 }
 
