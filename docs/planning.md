@@ -1,6 +1,6 @@
 # Gossip with Go — Project Plan
 
-> **Last updated:** 13 December 2026  
+> **Last updated:** 24 December 2026  
 > **Mid-submission deadline:** 3 January 2027  
 > **Final-submission deadline:** 24 January 2027
 

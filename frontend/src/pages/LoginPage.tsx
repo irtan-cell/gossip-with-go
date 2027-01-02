@@ -10,9 +10,11 @@ import Typography from "@mui/material/Typography";
 
 import { validateCredentials } from "../features/auth/validation";
 import type { ErrorResponse } from "../types/api";
+import { useAuth } from "../features/auth/useAuth";
 
 function LoginPage() {
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +54,7 @@ function LoginPage() {
         return;
       }
 
+      await refreshUser();
       navigate("/");
     } catch (requestError) {
       console.error("Login request failed:", requestError);

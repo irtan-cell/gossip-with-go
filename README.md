@@ -15,10 +15,11 @@ The project is still in progress. So far, it includes:
 - A Go API using Gin.
 - MySQL configuration and the first database migration for `users`.
 - Username and password registration with validation and bcrypt password hashing.
+- JWT authentication stored in an HttpOnly cookie, together with logout and current-user checks.
 - Registration handler and service tests.
 - GitHub Actions checks for the frontend and backend.
 
-The next parts are login and logout, followed by topics, posts, and comments.
+The next parts are topics, posts, and comments.
 
 ## Planned MVP
 
