@@ -28,6 +28,11 @@ type fakeAuthService struct {
 	loginPassword string
 	loginUser     user.User
 	loginErr      error
+
+	currentUserCalled bool
+	currentUserID     uint64
+	currentUser       user.User
+	currentUserErr    error
 }
 
 func (f *fakeAuthService) Register(
@@ -52,6 +57,16 @@ func (f *fakeAuthService) Login(
 	f.loginPassword = password
 
 	return f.loginUser, f.loginErr
+}
+
+func (f *fakeAuthService) CurrentUser(
+	_ context.Context,
+	id uint64,
+) (user.User, error) {
+	f.currentUserCalled = true
+	f.currentUserID = id
+
+	return f.currentUser, f.currentUserErr
 }
 
 type errorResponse struct {

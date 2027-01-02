@@ -33,6 +33,7 @@ func NewRouter(authHandler *handler.AuthHandler) *gin.Engine {
 	authRoutes.POST("/register", authHandler.Register)
 	authRoutes.POST("/login", authHandler.Login)
 	authRoutes.POST("/logout", authHandler.Logout)
+	authRoutes.GET("/me", authHandler.Me)
 
 	return router
 }
