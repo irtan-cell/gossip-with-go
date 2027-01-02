@@ -8,9 +8,10 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
-import { validateCredentials } from "../features/auth/validation";
-import type { ErrorResponse } from "../types/api";
 import { useAuth } from "../features/auth/useAuth";
+import { validateCredentials } from "../features/auth/validation";
+
+import type { ErrorResponse } from "../types/api";
 
 function LoginPage() {
   const navigate = useNavigate();
