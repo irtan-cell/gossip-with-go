@@ -8,9 +8,7 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
-type ErrorResponse = {
-  error: string;
-};
+import type { ErrorResponse } from "../types/api";
 
 function RegisterPage() {
   const navigate = useNavigate();
