@@ -179,3 +179,19 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		CreatedAt: foundUser.CreatedAt,
 	})
 }
+
+// Logout handles user logout requests.
+func (h *AuthHandler) Logout(c *gin.Context) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(
+		authCookieName,
+		"",
+		-1,
+		"/",
+		"",
+		false,
+		true,
+	)
+
+	c.Status(http.StatusNoContent)
+}

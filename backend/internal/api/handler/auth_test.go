@@ -478,6 +478,14 @@ func TestLoginSuccess(t *testing.T) {
 		t.Error("authentication cookie has an empty value")
 	}
 
+	if cookie.MaxAge != authCookieMaxAge {
+		t.Errorf("cookie MaxAge = %d, want %d", cookie.MaxAge, authCookieMaxAge)
+	}
+
+	if cookie.Path != "/" {
+		t.Errorf("cookie path = %q, want %q", cookie.Path, "/")
+	}
+
 	if !cookie.HttpOnly {
 		t.Error("authentication cookie is not HttpOnly")
 	}
@@ -669,5 +677,61 @@ func TestLoginReturnsInternalServerError(t *testing.T) {
 		if cookie.Name == authCookieName {
 			t.Error("authentication cookie was set after an internal error")
 		}
+	}
+}
+
+func TestLogoutClearsAuthenticationCookie(t *testing.T) {
+	authHandler := NewAuthHandler(
+		&fakeAuthService{},
+		auth.NewTokenService("test-secret"),
+	)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.POST("/logout", authHandler.Logout)
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/logout",
+		nil,
+	)
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusNoContent,
+			recorder.Body.String(),
+		)
+	}
+
+	cookies := recorder.Result().Cookies()
+
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %d, want 1", len(cookies))
+	}
+
+	cookie := cookies[0]
+
+	if cookie.Name != authCookieName {
+		t.Errorf("cookie name = %q, want %q", cookie.Name, authCookieName)
+	}
+
+	if cookie.Value != "" {
+		t.Errorf("cookie value = %q, want empty value", cookie.Value)
+	}
+
+	if cookie.MaxAge >= 0 {
+		t.Errorf("cookie MaxAge = %d, want a negative value", cookie.MaxAge)
+	}
+
+	if cookie.Path != "/" {
+		t.Errorf("cookie path = %q, want %q", cookie.Path, "/")
+	}
+
+	if !cookie.HttpOnly {
+		t.Error("authentication cookie is not HttpOnly")
 	}
 }
