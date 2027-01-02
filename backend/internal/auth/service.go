@@ -41,6 +41,11 @@ type UserRepository interface {
 		ctx context.Context,
 		username string,
 	) (user.Account, error)
+
+	FindByID(
+		ctx context.Context,
+		id uint64,
+	) (user.User, error)
 }
 
 // Service provides authentication operations.
@@ -116,6 +121,11 @@ func (s *Service) Login(
 	}
 
 	return account.User, nil
+}
+
+// CurrentUser retrieves the user associated with the given ID.
+func (s *Service) CurrentUser(ctx context.Context, id uint64) (user.User, error) {
+	return s.userRepository.FindByID(ctx, id)
 }
 
 func normaliseUsername(username string) string {

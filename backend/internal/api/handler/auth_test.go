@@ -28,6 +28,11 @@ type fakeAuthService struct {
 	loginPassword string
 	loginUser     user.User
 	loginErr      error
+
+	currentUserCalled bool
+	currentUserID     uint64
+	currentUser       user.User
+	currentUserErr    error
 }
 
 func (f *fakeAuthService) Register(
@@ -52,6 +57,16 @@ func (f *fakeAuthService) Login(
 	f.loginPassword = password
 
 	return f.loginUser, f.loginErr
+}
+
+func (f *fakeAuthService) CurrentUser(
+	_ context.Context,
+	id uint64,
+) (user.User, error) {
+	f.currentUserCalled = true
+	f.currentUserID = id
+
+	return f.currentUser, f.currentUserErr
 }
 
 type errorResponse struct {
@@ -83,7 +98,6 @@ func TestRegisterSuccess(t *testing.T) {
 	)
 
 	recorder := httptest.NewRecorder()
-
 	router := gin.New()
 	router.POST("/register", authHandler.Register)
 
@@ -162,7 +176,6 @@ func TestRegisterRejectsInvalidRequest(t *testing.T) {
 			)
 
 			recorder := httptest.NewRecorder()
-
 			router := gin.New()
 			router.POST("/register", authHandler.Register)
 
@@ -238,7 +251,6 @@ func TestRegisterReturnsValidationError(t *testing.T) {
 			)
 
 			recorder := httptest.NewRecorder()
-
 			router := gin.New()
 			router.POST("/register", authHandler.Register)
 
@@ -293,7 +305,6 @@ func TestRegisterReturnsConflictForTakenUsername(t *testing.T) {
 	)
 
 	recorder := httptest.NewRecorder()
-
 	router := gin.New()
 	router.POST("/register", authHandler.Register)
 
@@ -346,7 +357,6 @@ func TestRegisterReturnsInternalServerError(t *testing.T) {
 	)
 
 	recorder := httptest.NewRecorder()
-
 	router := gin.New()
 	router.POST("/register", authHandler.Register)
 
@@ -382,7 +392,7 @@ func TestRegisterReturnsInternalServerError(t *testing.T) {
 	}
 
 	want := errorResponse{
-		Error: "internal server error",
+		Error: internalServerErrorMessage,
 	}
 	if got != want {
 		t.Errorf("response = %+v, want %+v", got, want)
@@ -412,7 +422,6 @@ func TestLoginSuccess(t *testing.T) {
 	authHandler := NewAuthHandler(fake, tokenService)
 
 	recorder := httptest.NewRecorder()
-
 	router := gin.New()
 	router.POST("/login", authHandler.Login)
 
@@ -478,6 +487,14 @@ func TestLoginSuccess(t *testing.T) {
 		t.Error("authentication cookie has an empty value")
 	}
 
+	if cookie.MaxAge != authCookieMaxAge {
+		t.Errorf("cookie MaxAge = %d, want %d", cookie.MaxAge, authCookieMaxAge)
+	}
+
+	if cookie.Path != "/" {
+		t.Errorf("cookie path = %q, want %q", cookie.Path, "/")
+	}
+
 	if !cookie.HttpOnly {
 		t.Error("authentication cookie is not HttpOnly")
 	}
@@ -511,7 +528,6 @@ func TestLoginRejectsInvalidRequest(t *testing.T) {
 			)
 
 			recorder := httptest.NewRecorder()
-
 			router := gin.New()
 			router.POST("/login", authHandler.Login)
 
@@ -563,7 +579,6 @@ func TestLoginReturnsUnauthorizedForInvalidCredentials(t *testing.T) {
 	)
 
 	recorder := httptest.NewRecorder()
-
 	router := gin.New()
 	router.POST("/login", authHandler.Login)
 
@@ -598,7 +613,7 @@ func TestLoginReturnsUnauthorizedForInvalidCredentials(t *testing.T) {
 	}
 
 	want := errorResponse{
-		Error: "invalid username or password",
+		Error: auth.ErrInvalidCredentials.Error(),
 	}
 
 	if got != want {
@@ -623,7 +638,6 @@ func TestLoginReturnsInternalServerError(t *testing.T) {
 	)
 
 	recorder := httptest.NewRecorder()
-
 	router := gin.New()
 	router.POST("/login", authHandler.Login)
 
@@ -658,7 +672,7 @@ func TestLoginReturnsInternalServerError(t *testing.T) {
 	}
 
 	want := errorResponse{
-		Error: "internal server error",
+		Error: internalServerErrorMessage,
 	}
 
 	if got != want {
@@ -669,5 +683,348 @@ func TestLoginReturnsInternalServerError(t *testing.T) {
 		if cookie.Name == authCookieName {
 			t.Error("authentication cookie was set after an internal error")
 		}
+	}
+}
+
+func TestLogoutClearsAuthenticationCookie(t *testing.T) {
+	authHandler := NewAuthHandler(
+		&fakeAuthService{},
+		auth.NewTokenService("test-secret"),
+	)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.POST("/logout", authHandler.Logout)
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/logout",
+		nil,
+	)
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusNoContent,
+			recorder.Body.String(),
+		)
+	}
+
+	cookies := recorder.Result().Cookies()
+
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %d, want 1", len(cookies))
+	}
+
+	cookie := cookies[0]
+
+	if cookie.Name != authCookieName {
+		t.Errorf("cookie name = %q, want %q", cookie.Name, authCookieName)
+	}
+
+	if cookie.Value != "" {
+		t.Errorf("cookie value = %q, want empty value", cookie.Value)
+	}
+
+	if cookie.MaxAge >= 0 {
+		t.Errorf("cookie MaxAge = %d, want a negative value", cookie.MaxAge)
+	}
+
+	if cookie.Path != "/" {
+		t.Errorf("cookie path = %q, want %q", cookie.Path, "/")
+	}
+
+	if !cookie.HttpOnly {
+		t.Error("authentication cookie is not HttpOnly")
+	}
+}
+
+func TestMeReturnsCurrentUser(t *testing.T) {
+	createdAt := time.Date(
+		2026,
+		time.December,
+		18,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
+
+	tokenService := auth.NewTokenService("test-secret")
+	tokenString, err := tokenService.Create(1)
+	if err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+
+	fake := &fakeAuthService{
+		currentUser: user.User{
+			ID:        1,
+			Username:  "alice",
+			CreatedAt: createdAt,
+		},
+	}
+
+	authHandler := NewAuthHandler(fake, tokenService)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.GET("/me", authHandler.Me)
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/me",
+		nil,
+	)
+	request.AddCookie(&http.Cookie{
+		Name:  authCookieName,
+		Value: tokenString,
+	})
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusOK,
+			recorder.Body.String(),
+		)
+	}
+
+	if !fake.currentUserCalled {
+		t.Fatal("CurrentUser was not called")
+	}
+	if fake.currentUserID != 1 {
+		t.Errorf("user ID = %d, want %d", fake.currentUserID, 1)
+	}
+
+	var got userResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+
+	want := userResponse{
+		ID:        1,
+		Username:  "alice",
+		CreatedAt: createdAt,
+	}
+
+	if got != want {
+		t.Errorf("response = %+v, want %+v", got, want)
+	}
+}
+
+func TestMeRejectsMissingCookie(t *testing.T) {
+	fake := &fakeAuthService{}
+	authHandler := NewAuthHandler(
+		fake,
+		auth.NewTokenService("test-secret"),
+	)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.GET("/me", authHandler.Me)
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/me",
+		nil,
+	)
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusUnauthorized,
+			recorder.Body.String(),
+		)
+	}
+
+	if fake.currentUserCalled {
+		t.Error("CurrentUser was called without an authentication cookie")
+	}
+
+	var got errorResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+
+	want := errorResponse{
+		Error: notAuthenticatedMessage,
+	}
+
+	if got != want {
+		t.Errorf("response = %+v, want %+v", got, want)
+	}
+}
+
+func TestMeRejectsInvalidToken(t *testing.T) {
+	fake := &fakeAuthService{}
+	authHandler := NewAuthHandler(
+		fake,
+		auth.NewTokenService("test-secret"),
+	)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.GET("/me", authHandler.Me)
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/me",
+		nil,
+	)
+	request.AddCookie(&http.Cookie{
+		Name:  authCookieName,
+		Value: "not-a-valid-token",
+	})
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusUnauthorized,
+			recorder.Body.String(),
+		)
+	}
+
+	if fake.currentUserCalled {
+		t.Error("CurrentUser was called with an invalid token")
+	}
+
+	var got errorResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+
+	want := errorResponse{
+		Error: notAuthenticatedMessage,
+	}
+
+	if got != want {
+		t.Errorf("response = %+v, want %+v", got, want)
+	}
+}
+
+func TestMeRejectsMissingUser(t *testing.T) {
+	const userID uint64 = 1
+
+	fake := &fakeAuthService{
+		currentUserErr: user.ErrUserNotFound,
+	}
+	tokenService := auth.NewTokenService("test-secret")
+	tokenString, err := tokenService.Create(userID)
+	if err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+
+	authHandler := NewAuthHandler(fake, tokenService)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.GET("/me", authHandler.Me)
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/me",
+		nil,
+	)
+	request.AddCookie(&http.Cookie{
+		Name:  authCookieName,
+		Value: tokenString,
+	})
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusUnauthorized,
+			recorder.Body.String(),
+		)
+	}
+
+	if !fake.currentUserCalled {
+		t.Fatal("CurrentUser was not called")
+	}
+
+	var got errorResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+
+	want := errorResponse{
+		Error: notAuthenticatedMessage,
+	}
+
+	if got != want {
+		t.Errorf("response = %+v, want %+v", got, want)
+	}
+}
+
+func TestMeReturnsInternalServerError(t *testing.T) {
+	const userID uint64 = 1
+
+	tokenService := auth.NewTokenService("test-secret")
+	tokenString, err := tokenService.Create(userID)
+	if err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+
+	fake := &fakeAuthService{
+		currentUserErr: errors.New("unexpected error"),
+	}
+
+	authHandler := NewAuthHandler(fake, tokenService)
+
+	recorder := httptest.NewRecorder()
+	router := gin.New()
+	router.GET("/me", authHandler.Me)
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/me",
+		nil,
+	)
+	request.AddCookie(&http.Cookie{
+		Name:  authCookieName,
+		Value: tokenString,
+	})
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			recorder.Code,
+			http.StatusInternalServerError,
+			recorder.Body.String(),
+		)
+	}
+
+	if !fake.currentUserCalled {
+		t.Fatal("CurrentUser was not called")
+	}
+
+	var got errorResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+
+	want := errorResponse{
+		Error: internalServerErrorMessage,
+	}
+
+	if got != want {
+		t.Errorf("response = %+v, want %+v", got, want)
 	}
 }

@@ -17,10 +17,15 @@ type fakeUserRepository struct {
 	createUser         user.User
 	createErr          error
 
-	findCalled   bool
-	findUsername string
-	findAccount  user.Account
-	findErr      error
+	findByUsernameCalled  bool
+	findByUsername        string
+	findByUsernameAccount user.Account
+	findByUsernameErr     error
+
+	findByIDCalled bool
+	findByID       uint64
+	findByIDUser   user.User
+	findByIDErr    error
 }
 
 func (f *fakeUserRepository) Create(
@@ -39,10 +44,20 @@ func (f *fakeUserRepository) FindByUsername(
 	_ context.Context,
 	username string,
 ) (user.Account, error) {
-	f.findCalled = true
-	f.findUsername = username
+	f.findByUsernameCalled = true
+	f.findByUsername = username
 
-	return f.findAccount, f.findErr
+	return f.findByUsernameAccount, f.findByUsernameErr
+}
+
+func (f *fakeUserRepository) FindByID(
+	_ context.Context,
+	id uint64,
+) (user.User, error) {
+	f.findByIDCalled = true
+	f.findByID = id
+
+	return f.findByIDUser, f.findByIDErr
 }
 
 func TestRegisterSuccess(t *testing.T) {
@@ -172,7 +187,7 @@ func TestLoginSuccess(t *testing.T) {
 	}
 
 	fake := &fakeUserRepository{
-		findAccount: user.Account{
+		findByUsernameAccount: user.Account{
 			User: user.User{
 				ID:       1,
 				Username: "alice",
@@ -187,11 +202,11 @@ func TestLoginSuccess(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if !fake.findCalled {
+	if !fake.findByUsernameCalled {
 		t.Fatal("FindByUsername was not called")
 	}
-	if fake.findUsername != "alice" {
-		t.Errorf("username = %q, want %q", fake.findUsername, "alice")
+	if fake.findByUsername != "alice" {
+		t.Errorf("username = %q, want %q", fake.findByUsername, "alice")
 	}
 
 	want := user.User{
@@ -213,7 +228,7 @@ func TestLoginRejectsIncorrectPassword(t *testing.T) {
 	}
 
 	fake := &fakeUserRepository{
-		findAccount: user.Account{
+		findByUsernameAccount: user.Account{
 			User: user.User{
 				ID:       1,
 				Username: "alice",
@@ -228,7 +243,7 @@ func TestLoginRejectsIncorrectPassword(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, ErrInvalidCredentials)
 	}
 
-	if !fake.findCalled {
+	if !fake.findByUsernameCalled {
 		t.Error("FindByUsername was not called")
 	}
 
@@ -239,7 +254,7 @@ func TestLoginRejectsIncorrectPassword(t *testing.T) {
 
 func TestLoginRejectsUnknownUsername(t *testing.T) {
 	fake := &fakeUserRepository{
-		findErr: user.ErrUserNotFound,
+		findByUsernameErr: user.ErrUserNotFound,
 	}
 	svc := NewService(fake)
 
@@ -248,7 +263,7 @@ func TestLoginRejectsUnknownUsername(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, ErrInvalidCredentials)
 	}
 
-	if !fake.findCalled {
+	if !fake.findByUsernameCalled {
 		t.Error("FindByUsername was not called")
 	}
 
@@ -261,7 +276,7 @@ func TestLoginReturnsUserRepositoryError(t *testing.T) {
 	repositoryErr := errors.New("database unavailable")
 
 	fake := &fakeUserRepository{
-		findErr: repositoryErr,
+		findByUsernameErr: repositoryErr,
 	}
 	svc := NewService(fake)
 
@@ -270,7 +285,7 @@ func TestLoginReturnsUserRepositoryError(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, repositoryErr)
 	}
 
-	if !fake.findCalled {
+	if !fake.findByUsernameCalled {
 		t.Error("FindByUsername was not called")
 	}
 
@@ -292,7 +307,7 @@ func TestLoginRejectsPasswordTooLong(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, ErrInvalidCredentials)
 	}
 
-	if fake.findCalled {
+	if fake.findByUsernameCalled {
 		t.Error("FindByUsername was called for an oversized password")
 	}
 
@@ -303,7 +318,7 @@ func TestLoginRejectsPasswordTooLong(t *testing.T) {
 
 func TestLoginReturnsPasswordComparisonError(t *testing.T) {
 	fake := &fakeUserRepository{
-		findAccount: user.Account{
+		findByUsernameAccount: user.Account{
 			User: user.User{
 				ID:       1,
 				Username: "alice",
@@ -322,12 +337,11 @@ func TestLoginReturnsPasswordComparisonError(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, bcrypt.ErrHashTooShort)
 	}
 
-	if !fake.findCalled {
+	if !fake.findByUsernameCalled {
 		t.Error("FindByUsername was not called")
 	}
 
 	if got != (user.User{}) {
 		t.Errorf("returned user = %+v, want empty user", got)
 	}
-
 }

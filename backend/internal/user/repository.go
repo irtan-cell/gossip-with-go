@@ -87,3 +87,31 @@ func (r *Repository) FindByUsername(ctx context.Context, username string) (Accou
 
 	return account, nil
 }
+
+// FindByID retrieves a user with the given ID.
+func (r *Repository) FindByID(ctx context.Context, id uint64) (User, error) {
+	var user User
+
+	row := r.db.QueryRowContext(
+		ctx,
+		`SELECT id, username, created_at, updated_at
+		FROM users
+		WHERE id = ?`,
+		id,
+	)
+
+	err := row.Scan(
+		&user.ID,
+		&user.Username,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrUserNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("find user by ID: %w", err)
+	}
+
+	return user, nil
+}
