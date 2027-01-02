@@ -8,6 +8,7 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
+import { validateCredentials } from "../features/auth/validation";
 import type { ErrorResponse } from "../types/api";
 
 function LoginPage() {
@@ -23,24 +24,10 @@ function LoginPage() {
     event.preventDefault();
     setError("");
     const trimmedUsername = username.trim();
+    const validationError = validateCredentials(trimmedUsername, password);
 
-    if (trimmedUsername.length < 3 || trimmedUsername.length > 30) {
-      setError("Username must be between 3 and 30 characters.");
-      return;
-    }
-
-    if (!/^[a-zA-Z0-9_]+$/.test(trimmedUsername)) {
-      setError("Username may only contain letters, digits, and underscores.");
-      return;
-    }
-
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
-
-    if (new TextEncoder().encode(password).length > 72) {
-      setError("Password is too long.");
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
