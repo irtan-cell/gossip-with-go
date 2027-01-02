@@ -31,7 +31,11 @@ func main() {
 
 	userRepository := user.NewRepository(db)
 	authService := auth.NewService(userRepository)
-	authHandler := handler.NewAuthHandler(authService)
+	tokenService := auth.NewTokenService(cfg.JWTSecret)
+	authHandler := handler.NewAuthHandler(
+		authService,
+		tokenService,
+	)
 
 	router := api.NewRouter(authHandler)
 

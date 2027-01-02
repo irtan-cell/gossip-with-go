@@ -9,3 +9,9 @@ type User struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
+
+// Account contains the user information required for authentication.
+type Account struct {
+	User
+	PasswordHash string `json:"-"`
+}

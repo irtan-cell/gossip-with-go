@@ -13,7 +13,8 @@ import (
 func NewRouter(authHandler *handler.AuthHandler) *gin.Engine {
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{
-		AllowOrigins: []string{"http://localhost:5173"},
+		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowCredentials: true,
 		AllowMethods: []string{
 			http.MethodGet,
 			http.MethodPost,
@@ -30,6 +31,7 @@ func NewRouter(authHandler *handler.AuthHandler) *gin.Engine {
 
 	authRoutes := v1.Group("/auth")
 	authRoutes.POST("/register", authHandler.Register)
+	authRoutes.POST("/login", authHandler.Login)
 
 	return router
 }

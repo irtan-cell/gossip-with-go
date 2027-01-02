@@ -10,30 +10,44 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type fakeUserCreator struct {
-	called       bool
-	username     string
-	passwordHash string
+type fakeUserRepository struct {
+	createCalled       bool
+	createUsername     string
+	createPasswordHash string
+	createUser         user.User
+	createErr          error
 
-	userToReturn user.User
-	errToReturn  error
+	findCalled   bool
+	findUsername string
+	findAccount  user.Account
+	findErr      error
 }
 
-func (f *fakeUserCreator) Create(
+func (f *fakeUserRepository) Create(
 	_ context.Context,
 	username string,
 	passwordHash string,
 ) (user.User, error) {
-	f.called = true
-	f.username = username
-	f.passwordHash = passwordHash
+	f.createCalled = true
+	f.createUsername = username
+	f.createPasswordHash = passwordHash
 
-	return f.userToReturn, f.errToReturn
+	return f.createUser, f.createErr
+}
+
+func (f *fakeUserRepository) FindByUsername(
+	_ context.Context,
+	username string,
+) (user.Account, error) {
+	f.findCalled = true
+	f.findUsername = username
+
+	return f.findAccount, f.findErr
 }
 
 func TestRegisterSuccess(t *testing.T) {
-	fake := &fakeUserCreator{
-		userToReturn: user.User{
+	fake := &fakeUserRepository{
+		createUser: user.User{
 			ID:       1,
 			Username: "alice",
 		},
@@ -45,20 +59,26 @@ func TestRegisterSuccess(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if !fake.called {
+	if !fake.createCalled {
 		t.Fatal("Create was not called")
 	}
-	if fake.username != "alice" {
-		t.Errorf("username = %q, want %q", fake.username, "alice")
+	if fake.createUsername != "alice" {
+		t.Errorf("username = %q, want %q", fake.createUsername, "alice")
 	}
 	if err := bcrypt.CompareHashAndPassword(
-		[]byte(fake.passwordHash),
+		[]byte(fake.createPasswordHash),
 		[]byte("secret123"),
 	); err != nil {
 		t.Errorf("hash does not match password: %v", err)
 	}
-	if got.ID != 1 || got.Username != "alice" {
-		t.Errorf("returned user = %+v, want ID=1 Username=alice", got)
+
+	want := user.User{
+		ID:       1,
+		Username: "alice",
+	}
+
+	if got != want {
+		t.Errorf("returned user = %+v, want %+v", got, want)
 	}
 }
 
@@ -103,7 +123,7 @@ func TestRegisterRejectsInvalidCredentials(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			fake := &fakeUserCreator{}
+			fake := &fakeUserRepository{}
 			svc := NewService(fake)
 
 			got, err := svc.Register(context.Background(), test.username, test.password)
@@ -111,7 +131,7 @@ func TestRegisterRejectsInvalidCredentials(t *testing.T) {
 				t.Errorf("err = %v, want %v", err, test.wantErr)
 			}
 
-			if fake.called {
+			if fake.createCalled {
 				t.Error("Create was called for invalid credentials")
 			}
 
@@ -122,9 +142,9 @@ func TestRegisterRejectsInvalidCredentials(t *testing.T) {
 	}
 }
 
-func TestRegisterReturnsUserCreatorError(t *testing.T) {
-	fake := &fakeUserCreator{
-		errToReturn: user.ErrUsernameTaken,
+func TestRegisterReturnsUserRepositoryError(t *testing.T) {
+	fake := &fakeUserRepository{
+		createErr: user.ErrUsernameTaken,
 	}
 	svc := NewService(fake)
 
@@ -133,11 +153,181 @@ func TestRegisterReturnsUserCreatorError(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, user.ErrUsernameTaken)
 	}
 
-	if !fake.called {
+	if !fake.createCalled {
 		t.Error("Create was not called")
 	}
 
 	if got != (user.User{}) {
 		t.Errorf("returned user = %+v, want empty user", got)
 	}
+}
+
+func TestLoginSuccess(t *testing.T) {
+	passwordHash, err := bcrypt.GenerateFromPassword(
+		[]byte("secret123"),
+		bcrypt.DefaultCost,
+	)
+	if err != nil {
+		t.Fatalf("generate password hash: %v", err)
+	}
+
+	fake := &fakeUserRepository{
+		findAccount: user.Account{
+			User: user.User{
+				ID:       1,
+				Username: "alice",
+			},
+			PasswordHash: string(passwordHash),
+		},
+	}
+	svc := NewService(fake)
+
+	got, err := svc.Login(context.Background(), "   Alice   ", "secret123")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if !fake.findCalled {
+		t.Fatal("FindByUsername was not called")
+	}
+	if fake.findUsername != "alice" {
+		t.Errorf("username = %q, want %q", fake.findUsername, "alice")
+	}
+
+	want := user.User{
+		ID:       1,
+		Username: "alice",
+	}
+	if got != want {
+		t.Errorf("returned user = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoginRejectsIncorrectPassword(t *testing.T) {
+	passwordHash, err := bcrypt.GenerateFromPassword(
+		[]byte("secret123"),
+		bcrypt.DefaultCost,
+	)
+	if err != nil {
+		t.Fatalf("generate password hash: %v", err)
+	}
+
+	fake := &fakeUserRepository{
+		findAccount: user.Account{
+			User: user.User{
+				ID:       1,
+				Username: "alice",
+			},
+			PasswordHash: string(passwordHash),
+		},
+	}
+	svc := NewService(fake)
+
+	got, err := svc.Login(context.Background(), "   Alice   ", "wrong-password")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("err = %v, want %v", err, ErrInvalidCredentials)
+	}
+
+	if !fake.findCalled {
+		t.Error("FindByUsername was not called")
+	}
+
+	if got != (user.User{}) {
+		t.Errorf("returned user = %+v, want empty user", got)
+	}
+}
+
+func TestLoginRejectsUnknownUsername(t *testing.T) {
+	fake := &fakeUserRepository{
+		findErr: user.ErrUserNotFound,
+	}
+	svc := NewService(fake)
+
+	got, err := svc.Login(context.Background(), "   Alice   ", "secret123")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("err = %v, want %v", err, ErrInvalidCredentials)
+	}
+
+	if !fake.findCalled {
+		t.Error("FindByUsername was not called")
+	}
+
+	if got != (user.User{}) {
+		t.Errorf("returned user = %+v, want empty user", got)
+	}
+}
+
+func TestLoginReturnsUserRepositoryError(t *testing.T) {
+	repositoryErr := errors.New("database unavailable")
+
+	fake := &fakeUserRepository{
+		findErr: repositoryErr,
+	}
+	svc := NewService(fake)
+
+	got, err := svc.Login(context.Background(), "   Alice   ", "secret123")
+	if !errors.Is(err, repositoryErr) {
+		t.Errorf("err = %v, want %v", err, repositoryErr)
+	}
+
+	if !fake.findCalled {
+		t.Error("FindByUsername was not called")
+	}
+
+	if got != (user.User{}) {
+		t.Errorf("returned user = %+v, want empty user", got)
+	}
+}
+
+func TestLoginRejectsPasswordTooLong(t *testing.T) {
+	fake := &fakeUserRepository{}
+	svc := NewService(fake)
+
+	got, err := svc.Login(
+		context.Background(),
+		"alice",
+		strings.Repeat("a", bcryptMaxPasswordBytes+1),
+	)
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("err = %v, want %v", err, ErrInvalidCredentials)
+	}
+
+	if fake.findCalled {
+		t.Error("FindByUsername was called for an oversized password")
+	}
+
+	if got != (user.User{}) {
+		t.Errorf("returned user = %+v, want empty user", got)
+	}
+}
+
+func TestLoginReturnsPasswordComparisonError(t *testing.T) {
+	fake := &fakeUserRepository{
+		findAccount: user.Account{
+			User: user.User{
+				ID:       1,
+				Username: "alice",
+			},
+			PasswordHash: "not-a-valid-bcrypt-hash",
+		},
+	}
+	svc := NewService(fake)
+
+	got, err := svc.Login(
+		context.Background(),
+		"alice",
+		"secret123",
+	)
+	if !errors.Is(err, bcrypt.ErrHashTooShort) {
+		t.Errorf("err = %v, want %v", err, bcrypt.ErrHashTooShort)
+	}
+
+	if !fake.findCalled {
+		t.Error("FindByUsername was not called")
+	}
+
+	if got != (user.User{}) {
+		t.Errorf("returned user = %+v, want empty user", got)
+	}
+
 }
